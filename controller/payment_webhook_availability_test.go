@@ -1,16 +1,23 @@
 package controller
 
 import (
+	"crypto"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Calcium-Ion/go-epay/epay"
 	"github.com/QuantumNous/new-api/common"
@@ -19,6 +26,8 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
+	alipaySDK "github.com/smartwalle/alipay/v3"
+	nsign "github.com/smartwalle/nsign"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -505,4 +514,508 @@ func TestUpdateOptionValidatesEpaySignSettings(t *testing.T) {
 	assert.Equal(t, operation_setting.EpaySignTypeMD5, returned[signTypeKey])
 	assert.Equal(t, platformPublicKey, returned[publicKeyKey])
 	assert.NotContains(t, returned, privateKeyKey)
+}
+
+// setupDirectChannelForTest snapshots every payment setting (including the
+// compliance gate) and restores them at cleanup, so direct-pay tests never
+// leak credentials across cases.
+func setupDirectChannelForTest(t *testing.T) *operation_setting.PaymentSetting {
+	t.Helper()
+	paymentSetting := operation_setting.GetPaymentSetting()
+	originals := *paymentSetting
+	t.Cleanup(func() { *paymentSetting = originals })
+	paymentSetting.ComplianceConfirmed = true
+	paymentSetting.ComplianceTermsVersion = operation_setting.CurrentComplianceTermsVersion
+	return paymentSetting
+}
+
+// newDirectRSAKeyPairForTest returns a throwaway key pair: the parsed key
+// object for signing test callbacks plus the single-line Base64 texts saved in
+// settings (PKCS8 private, PKIX public), the format merchant consoles show.
+func newDirectRSAKeyPairForTest(t *testing.T) (*rsa.PrivateKey, string, string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	privateDER, err := x509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+	publicDER, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	require.NoError(t, err)
+	return key, base64.StdEncoding.EncodeToString(privateDER), base64.StdEncoding.EncodeToString(publicDER)
+}
+
+// newAlipayDirectTestSigner signs forged gateway callbacks the same way the
+// Alipay gateway signs real ones (RSA2 over the sorted form fields).
+func newAlipayDirectTestSigner(privateKey *rsa.PrivateKey) nsign.Signer {
+	return nsign.New(
+		nsign.WithMethod(nsign.NewRSAMethod(crypto.SHA256, privateKey, nil)),
+		nsign.WithEncoder(alipaySDK.Encoder{}),
+	)
+}
+
+// newAlipayDirectNotificationForTest signs the given callback fields and
+// returns them as form values, mirroring the gateway POST body.
+func newAlipayDirectNotificationForTest(t *testing.T, signer nsign.Signer, fields map[string]string) url.Values {
+	t.Helper()
+	values := url.Values{}
+	for key, value := range fields {
+		values.Set(key, value)
+	}
+	values.Set("sign_type", "RSA2")
+	sign, err := signer.SignValues(values, nsign.WithIgnore("sign", "sign_type", "alipay_cert_sn"))
+	require.NoError(t, err)
+	values.Set("sign", base64.StdEncoding.EncodeToString(sign))
+	return values
+}
+
+// newWxpayDirectNotificationForTest builds a wechatpay callback request whose
+// header signature and resource encryption mirror a real gateway notification.
+func newWxpayDirectNotificationForTest(t *testing.T, platformKey *rsa.PrivateKey, serial string, apiV3Key string, transaction map[string]any, resourceNonce string) *http.Request {
+	t.Helper()
+	plaintext, err := common.Marshal(transaction)
+	require.NoError(t, err)
+	block, err := aes.NewCipher([]byte(apiV3Key))
+	require.NoError(t, err)
+	gcm, err := cipher.NewGCM(block)
+	require.NoError(t, err)
+	ciphertext := gcm.Seal(nil, []byte(resourceNonce), plaintext, []byte("transaction"))
+	body := fmt.Sprintf(`{"id":"evt-test","event_type":"TRANSACTION.SUCCESS","resource_type":"encrypt-resource","summary":"Payment successful","resource":{"original_type":"transaction","algorithm":"AEAD_AES_256_GCM","ciphertext":"%s","associated_data":"transaction","nonce":"%s"}}`,
+		base64.StdEncoding.EncodeToString(ciphertext), resourceNonce)
+	timestamp := time.Now().Unix()
+	nonce := "test-notify-nonce"
+	message := fmt.Sprintf("%d\n%s\n%s\n", timestamp, nonce, body)
+	digest := sha256.Sum256([]byte(message))
+	signature, err := rsa.SignPKCS1v15(rand.Reader, platformKey, crypto.SHA256, digest[:])
+	require.NoError(t, err)
+	request := httptest.NewRequest(http.MethodPost, "/api/wxpay_direct/webhook", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Wechatpay-Timestamp", strconv.FormatInt(timestamp, 10))
+	request.Header.Set("Wechatpay-Nonce", nonce)
+	request.Header.Set("Wechatpay-Serial", serial)
+	request.Header.Set("Wechatpay-Signature", base64.StdEncoding.EncodeToString(signature))
+	return request
+}
+
+func TestDirectWebhookEnabledRequiresTopUpAndConfig(t *testing.T) {
+	paymentSetting := setupDirectChannelForTest(t)
+	_, privateText, publicText := newDirectRSAKeyPairForTest(t)
+
+	paymentSetting.AlipayDirectEnabled = true
+	paymentSetting.AlipayDirectAppId = "2021000123456789"
+	paymentSetting.AlipayDirectPrivateKey = ""
+	paymentSetting.AlipayDirectAlipayPublicKey = ""
+	require.False(t, isAlipayDirectTopUpEnabled())
+	paymentSetting.AlipayDirectPrivateKey = privateText
+	require.False(t, isAlipayDirectTopUpEnabled())
+	paymentSetting.AlipayDirectAlipayPublicKey = publicText
+	require.True(t, isAlipayDirectTopUpEnabled())
+	require.True(t, isAlipayDirectWebhookEnabled())
+
+	// The compliance gate comes first for both channels.
+	paymentSetting.ComplianceConfirmed = false
+	require.False(t, isAlipayDirectTopUpEnabled())
+	require.False(t, isWxpayDirectTopUpEnabled())
+	paymentSetting.ComplianceConfirmed = true
+
+	paymentSetting.WxpayDirectEnabled = true
+	paymentSetting.WxpayDirectAppId = "wx1234567890"
+	paymentSetting.WxpayDirectMchId = "1900000001"
+	paymentSetting.WxpayDirectApiV3Key = "0123456789abcdef0123456789abcdef"
+	paymentSetting.WxpayDirectCertSerial = "5157F09EFDC096DE15EBE81A470FFA19A3F9CF28"
+	paymentSetting.WxpayDirectPrivateKey = privateText
+	paymentSetting.WxpayDirectPublicKey = ""
+	paymentSetting.WxpayDirectPublicKeyId = ""
+	require.False(t, isWxpayDirectTopUpEnabled())
+	paymentSetting.WxpayDirectPublicKey = publicText
+	require.False(t, isWxpayDirectTopUpEnabled())
+	paymentSetting.WxpayDirectPublicKeyId = "PUB_KEY_ID_011412345678"
+	require.True(t, isWxpayDirectTopUpEnabled())
+	require.True(t, isWxpayDirectWebhookEnabled())
+}
+
+func TestUpdateOptionValidatesAlipayDirectSettings(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Option{}))
+	originalOptionMap := common.OptionMap
+	paymentSetting := setupDirectChannelForTest(t)
+	t.Cleanup(func() { common.OptionMap = originalOptionMap })
+	paymentSetting.AlipayDirectEnabled = false
+	paymentSetting.AlipayDirectAppId = ""
+	paymentSetting.AlipayDirectPrivateKey = ""
+	paymentSetting.AlipayDirectAlipayPublicKey = ""
+	common.OptionMap = map[string]string{
+		operation_setting.AlipayDirectEnabledOptionKey:         "false",
+		operation_setting.AlipayDirectAppIdOptionKey:           "",
+		operation_setting.AlipayDirectPrivateKeyOptionKey:      "",
+		operation_setting.AlipayDirectAlipayPublicKeyOptionKey: "",
+	}
+	enabledKey := operation_setting.AlipayDirectEnabledOptionKey
+	appIdKey := operation_setting.AlipayDirectAppIdOptionKey
+	privateKeyKey := operation_setting.AlipayDirectPrivateKeyOptionKey
+	publicKeyKey := operation_setting.AlipayDirectAlipayPublicKeyOptionKey
+	_, merchantPrivateKey, alipayPublicKey := newDirectRSAKeyPairForTest(t)
+	const appIdError = "The Alipay direct-pay app id and merchant private key are required"
+	const privateKeyError = "The Alipay direct-pay merchant private key is missing or invalid"
+	const publicKeyError = "The Alipay direct-pay public key is missing or invalid"
+
+	steps := []struct {
+		name      string
+		key       string
+		value     string
+		wantError string
+	}{
+		{"save app id while disabled", appIdKey, "2021000123456789", ""},
+		{"malformed private key while disabled", privateKeyKey, "not a key", privateKeyError},
+		{"save private key while disabled", privateKeyKey, merchantPrivateKey, ""},
+		{"malformed public key while disabled", publicKeyKey, "not a key", publicKeyError},
+		{"save public key while disabled", publicKeyKey, alipayPublicKey, ""},
+		{"enable with full credentials", enabledKey, "true", ""},
+		{"clear private key while enabled", privateKeyKey, "", appIdError},
+		{"disable again", enabledKey, "false", ""},
+	}
+	for _, step := range steps {
+		err := model.UpdateOption(step.key, step.value)
+		if step.wantError == "" {
+			require.NoError(t, err, step.name)
+			continue
+		}
+		require.Error(t, err, step.name)
+		assert.Equal(t, step.wantError, err.Error(), step.name)
+	}
+	assert.Equal(t, "2021000123456789", paymentSetting.AlipayDirectAppId)
+	assert.Equal(t, merchantPrivateKey, paymentSetting.AlipayDirectPrivateKey)
+	assert.Equal(t, alipayPublicKey, paymentSetting.AlipayDirectAlipayPublicKey)
+	assert.False(t, paymentSetting.AlipayDirectEnabled)
+
+	// The private key is never sent back to the settings page; the public key may be.
+	recorder := httptest.NewRecorder()
+	context, _ := gin.CreateTestContext(recorder)
+	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
+	GetOptions(context)
+	var response struct {
+		Success bool           `json:"success"`
+		Data    []model.Option `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	require.True(t, response.Success)
+	returned := make(map[string]string, len(response.Data))
+	for _, option := range response.Data {
+		returned[option.Key] = option.Value
+	}
+	assert.Equal(t, "2021000123456789", returned[appIdKey])
+	assert.Equal(t, alipayPublicKey, returned[publicKeyKey])
+	assert.NotContains(t, returned, privateKeyKey)
+}
+
+func TestUpdateOptionValidatesWxpayDirectSettings(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Option{}))
+	originalOptionMap := common.OptionMap
+	paymentSetting := setupDirectChannelForTest(t)
+	t.Cleanup(func() { common.OptionMap = originalOptionMap })
+	paymentSetting.WxpayDirectEnabled = false
+	paymentSetting.WxpayDirectAppId = ""
+	paymentSetting.WxpayDirectMchId = ""
+	paymentSetting.WxpayDirectApiV3Key = ""
+	paymentSetting.WxpayDirectCertSerial = ""
+	paymentSetting.WxpayDirectPrivateKey = ""
+	paymentSetting.WxpayDirectPublicKey = ""
+	paymentSetting.WxpayDirectPublicKeyId = ""
+	common.OptionMap = map[string]string{
+		operation_setting.WxpayDirectEnabledOptionKey:     "false",
+		operation_setting.WxpayDirectAppIdOptionKey:       "",
+		operation_setting.WxpayDirectMchIdOptionKey:       "",
+		operation_setting.WxpayDirectApiV3KeyOptionKey:    "",
+		operation_setting.WxpayDirectCertSerialOptionKey:  "",
+		operation_setting.WxpayDirectPrivateKeyOptionKey:  "",
+		operation_setting.WxpayDirectPublicKeyOptionKey:   "",
+		operation_setting.WxpayDirectPublicKeyIdOptionKey: "",
+	}
+	enabledKey := operation_setting.WxpayDirectEnabledOptionKey
+	appIdKey := operation_setting.WxpayDirectAppIdOptionKey
+	apiV3KeyKey := operation_setting.WxpayDirectApiV3KeyOptionKey
+	certSerialKey := operation_setting.WxpayDirectCertSerialOptionKey
+	mchIdKey := operation_setting.WxpayDirectMchIdOptionKey
+	privateKeyKey := operation_setting.WxpayDirectPrivateKeyOptionKey
+	publicKeyKey := operation_setting.WxpayDirectPublicKeyOptionKey
+	publicKeyIdKey := operation_setting.WxpayDirectPublicKeyIdOptionKey
+	_, merchantPrivateKey, platformPublicKey := newDirectRSAKeyPairForTest(t)
+	const privateKeyError = "The Wxpay direct-pay merchant private key is missing or invalid"
+	const publicKeyError = "The Wxpay direct-pay public key is missing or invalid"
+
+	steps := []struct {
+		name      string
+		key       string
+		value     string
+		wantError string
+	}{
+		{"save app id while disabled", appIdKey, "wx1234567890", ""},
+		{"save mch id while disabled", mchIdKey, "1900000001", ""},
+		{"save api v3 key while disabled", apiV3KeyKey, "0123456789abcdef0123456789abcdef", ""},
+		{"save cert serial while disabled", certSerialKey, "5157F09EFDC096DE15EBE81A470FFA19A3F9CF28", ""},
+		{"save public key id while disabled", publicKeyIdKey, "PUB_KEY_ID_011412345678", ""},
+		{"malformed private key while disabled", privateKeyKey, "not a key", privateKeyError},
+		{"save private key while disabled", privateKeyKey, merchantPrivateKey, ""},
+		{"malformed public key while disabled", publicKeyKey, "not a key", publicKeyError},
+		{"save public key while disabled", publicKeyKey, platformPublicKey, ""},
+		{"enable with full credentials", enabledKey, "true", ""},
+		{"clear api v3 key while enabled", apiV3KeyKey, "", "The Wxpay direct-pay api v3 key is required"},
+		{"disable again", enabledKey, "false", ""},
+	}
+	for _, step := range steps {
+		err := model.UpdateOption(step.key, step.value)
+		if step.wantError == "" {
+			require.NoError(t, err, step.name)
+			continue
+		}
+		require.Error(t, err, step.name)
+		assert.Equal(t, step.wantError, err.Error(), step.name)
+	}
+	assert.Equal(t, platformPublicKey, paymentSetting.WxpayDirectPublicKey)
+	assert.False(t, paymentSetting.WxpayDirectEnabled)
+
+	// The api v3 key and private key are never sent back; the public key may be.
+	recorder := httptest.NewRecorder()
+	context, _ := gin.CreateTestContext(recorder)
+	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
+	GetOptions(context)
+	var response struct {
+		Success bool           `json:"success"`
+		Data    []model.Option `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	require.True(t, response.Success)
+	returned := make(map[string]string, len(response.Data))
+	for _, option := range response.Data {
+		returned[option.Key] = option.Value
+	}
+	assert.Equal(t, "wx1234567890", returned[appIdKey])
+	assert.Equal(t, platformPublicKey, returned[publicKeyKey])
+	assert.NotContains(t, returned, privateKeyKey)
+	assert.NotContains(t, returned, apiV3KeyKey)
+}
+
+// assertAlipayDirectCallback posts a signed form callback to the webhook and
+// checks the gateway-style body response.
+func assertAlipayDirectCallback(t *testing.T, values url.Values, wantBody string) {
+	t.Helper()
+	router := gin.New()
+	router.POST("/api/alipay_direct/webhook", AlipayDirectNotify)
+	request := httptest.NewRequest(http.MethodPost, "/api/alipay_direct/webhook", strings.NewReader(values.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recorder := httptest.NewRecorder()
+	require.NotPanics(t, func() { router.ServeHTTP(recorder, request) })
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Equal(t, wantBody, recorder.Body.String())
+}
+
+func TestAlipayDirectWebhookRejectsInvalidPayloads(t *testing.T) {
+	paymentSetting := setupDirectChannelForTest(t)
+	// model.DB stays nil: a callback that slips past verification would panic
+	// the moment it tries to settle the order, failing the test.
+	originalDB := model.DB
+	model.DB = nil
+	t.Cleanup(func() { model.DB = originalDB })
+	paymentSetting.AlipayDirectEnabled = true
+	paymentSetting.AlipayDirectAppId = "2021000123456789"
+	privateKey, privateText, publicText := newDirectRSAKeyPairForTest(t)
+	paymentSetting.AlipayDirectPrivateKey = privateText
+	paymentSetting.AlipayDirectAlipayPublicKey = publicText
+	signer := newAlipayDirectTestSigner(privateKey)
+
+	fields := map[string]string{
+		"app_id": "2021000123456789", "trade_no": "2024120922001400001",
+		"out_trade_no": "ALIDIRECTREJECT", "trade_status": string(alipaySDK.TradeStatusSuccess),
+		"total_amount": "10.00", "gmt_payment": "2024-12-09 22:00:00",
+	}
+	unsigned := newAlipayDirectNotificationForTest(t, signer, fields)
+	unsigned.Del("sign")
+	tamperedValues := newAlipayDirectNotificationForTest(t, signer, fields)
+	tamperedValues.Set("total_amount", "100.00")
+	invalidSign := newAlipayDirectNotificationForTest(t, signer, fields)
+	invalidSign.Set("sign", "invalid-signature")
+	crossApp := fields
+	crossApp["app_id"] = "2099000000000000"
+	crossAppValues := newAlipayDirectNotificationForTest(t, signer, crossApp)
+
+	assertAlipayDirectCallback(t, unsigned, "fail")
+	assertAlipayDirectCallback(t, tamperedValues, "fail")
+	assertAlipayDirectCallback(t, invalidSign, "fail")
+	assertAlipayDirectCallback(t, crossAppValues, "fail")
+}
+
+func TestAlipayDirectWebhookSettlesOrderOnValidCallback(t *testing.T) {
+	paymentSetting := setupDirectChannelForTest(t)
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.TopUp{}, &model.Log{}))
+	oldQuotaPerUnit := common.QuotaPerUnit
+	common.QuotaPerUnit = 500000
+	t.Cleanup(func() { common.QuotaPerUnit = oldQuotaPerUnit })
+	paymentSetting.AlipayDirectEnabled = true
+	paymentSetting.AlipayDirectAppId = "2021000123456789"
+	privateKey, privateText, publicText := newDirectRSAKeyPairForTest(t)
+	paymentSetting.AlipayDirectPrivateKey = privateText
+	paymentSetting.AlipayDirectAlipayPublicKey = publicText
+	signer := newAlipayDirectTestSigner(privateKey)
+
+	user := &model.User{Id: 501, Username: "alipay_direct_user", Status: common.UserStatusEnabled, Quota: 0}
+	require.NoError(t, db.Create(user).Error)
+	topUp := &model.TopUp{
+		UserId: user.Id, Amount: 2, Money: 10.0, TradeNo: "ALIDIRECTSETTLE",
+		PaymentMethod: model.PaymentMethodAlipayDirect, PaymentProvider: model.PaymentProviderAlipayDirect,
+		CreateTime: common.GetTimestamp(), Status: common.TopUpStatusPending,
+	}
+	require.NoError(t, db.Create(topUp).Error)
+
+	fields := map[string]string{
+		"app_id": "2021000123456789", "trade_no": "2024120922001400001",
+		"out_trade_no": "ALIDIRECTSETTLE", "trade_status": string(alipaySDK.TradeStatusSuccess),
+		"total_amount": "10.00", "gmt_payment": "2024-12-09 22:00:00",
+	}
+	assertAlipayDirectCallback(t, newAlipayDirectNotificationForTest(t, signer, fields), "success")
+
+	reloaded := model.GetTopUpByTradeNo("ALIDIRECTSETTLE")
+	require.NotNil(t, reloaded)
+	assert.Equal(t, common.TopUpStatusSuccess, reloaded.Status)
+	assert.Equal(t, "2024120922001400001", reloaded.GatewayTradeNo)
+	assert.NotZero(t, reloaded.CompleteTime)
+	var quota int
+	require.NoError(t, db.Model(&model.User{}).Where("id = ?", user.Id).Select("quota").Scan(&quota).Error)
+	assert.Equal(t, 2*500000, quota)
+
+	// A replayed callback is acknowledged but must not credit the user twice.
+	assertAlipayDirectCallback(t, newAlipayDirectNotificationForTest(t, signer, fields), "success")
+	var quotaAfterReplay int
+	require.NoError(t, db.Model(&model.User{}).Where("id = ?", user.Id).Select("quota").Scan(&quotaAfterReplay).Error)
+	assert.Equal(t, 2*500000, quotaAfterReplay)
+}
+
+func TestWxpayDirectWebhookRejectsInvalidPayloads(t *testing.T) {
+	paymentSetting := setupDirectChannelForTest(t)
+	// model.DB stays nil: a callback that slips past verification would panic
+	// the moment it tries to settle the order, failing the test.
+	originalDB := model.DB
+	model.DB = nil
+	t.Cleanup(func() { model.DB = originalDB })
+	paymentSetting.WxpayDirectEnabled = true
+	paymentSetting.WxpayDirectAppId = "wx1234567890"
+	paymentSetting.WxpayDirectMchId = "1900000001"
+	paymentSetting.WxpayDirectApiV3Key = "0123456789abcdef0123456789abcdef"
+	paymentSetting.WxpayDirectCertSerial = "5157F09EFDC096DE15EBE81A470FFA19A3F9CF28"
+	platformKey, privateText, publicText := newDirectRSAKeyPairForTest(t)
+	paymentSetting.WxpayDirectPrivateKey = privateText
+	paymentSetting.WxpayDirectPublicKey = publicText
+	paymentSetting.WxpayDirectPublicKeyId = "PUB_KEY_ID_011412345678"
+	router := gin.New()
+	router.POST("/api/wxpay_direct/webhook", WxpayDirectNotify)
+	post := func(request *http.Request) string {
+		recorder := httptest.NewRecorder()
+		require.NotPanics(t, func() { router.ServeHTTP(recorder, request) })
+		assert.Equal(t, http.StatusOK, recorder.Code)
+		return recorder.Body.String()
+	}
+
+	transaction := map[string]any{
+		"mchid": "1900000001", "out_trade_no": "WXPAYDIRECTREJECT",
+		"transaction_id": "4210001234202412091234567899", "trade_state": "SUCCESS",
+		"amount": map[string]any{"total": 1000, "currency": "CNY"},
+	}
+	// Missing headers fail before any settlement attempt.
+	bare := httptest.NewRequest(http.MethodPost, "/api/wxpay_direct/webhook", strings.NewReader("{}"))
+	bare.Header.Set("Content-Type", "application/json")
+	assert.Equal(t, "fail", post(bare))
+
+	expired := newWxpayDirectNotificationForTest(t, platformKey, "PUB_KEY_ID_011412345678", "0123456789abcdef0123456789abcdef", transaction, "0123456789ab")
+	expired.Header.Set("Wechatpay-Timestamp", strconv.FormatInt(time.Now().Add(-10*time.Minute).Unix(), 10))
+	assert.Equal(t, "fail", post(expired))
+
+	// A validly signed CLOSED event is acknowledged without settling.
+	closedTransaction := maps.Clone(transaction)
+	closedTransaction["trade_state"] = "CLOSED"
+	closed := newWxpayDirectNotificationForTest(t, platformKey, "PUB_KEY_ID_011412345678", "0123456789abcdef0123456789abcdef", closedTransaction, "0123456789ab")
+	assert.Equal(t, "success", post(closed))
+}
+
+func TestWxpayDirectWebhookSettlesOrderOnValidCallback(t *testing.T) {
+	paymentSetting := setupDirectChannelForTest(t)
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.TopUp{}, &model.Log{}))
+	oldQuotaPerUnit := common.QuotaPerUnit
+	common.QuotaPerUnit = 500000
+	t.Cleanup(func() { common.QuotaPerUnit = oldQuotaPerUnit })
+	paymentSetting.WxpayDirectEnabled = true
+	paymentSetting.WxpayDirectAppId = "wx1234567890"
+	paymentSetting.WxpayDirectMchId = "1900000001"
+	paymentSetting.WxpayDirectApiV3Key = "0123456789abcdef0123456789abcdef"
+	paymentSetting.WxpayDirectCertSerial = "5157F09EFDC096DE15EBE81A470FFA19A3F9CF28"
+	platformKey, privateText, publicText := newDirectRSAKeyPairForTest(t)
+	paymentSetting.WxpayDirectPrivateKey = privateText
+	paymentSetting.WxpayDirectPublicKey = publicText
+	serial := "PUB_KEY_ID_011412345678"
+	paymentSetting.WxpayDirectPublicKeyId = serial
+
+	user := &model.User{Id: 501, Username: "wxpay_direct_user", Status: common.UserStatusEnabled, Quota: 0}
+	require.NoError(t, db.Create(user).Error)
+	tradeNo := "WXPAYDIRECTSETTLE"
+	topUp := &model.TopUp{
+		UserId: user.Id, Amount: 2, Money: 10.0, TradeNo: tradeNo,
+		PaymentMethod: model.PaymentMethodWxpayDirect, PaymentProvider: model.PaymentProviderWxpayDirect,
+		CreateTime: common.GetTimestamp(), Status: common.TopUpStatusPending,
+	}
+	require.NoError(t, db.Create(topUp).Error)
+
+	transaction := map[string]any{
+		"mchid": "1900000001", "out_trade_no": tradeNo,
+		"transaction_id": "4210001234202412091234567890", "trade_state": "SUCCESS",
+		"amount": map[string]any{"total": 1000, "currency": "CNY"},
+	}
+	request := newWxpayDirectNotificationForTest(t, platformKey, serial, paymentSetting.WxpayDirectApiV3Key, transaction, "0123456789ab")
+	router := gin.New()
+	router.POST("/api/wxpay_direct/webhook", WxpayDirectNotify)
+	recorder := httptest.NewRecorder()
+	require.NotPanics(t, func() { router.ServeHTTP(recorder, request) })
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Equal(t, "success", recorder.Body.String())
+
+	reloaded := model.GetTopUpByTradeNo(tradeNo)
+	require.NotNil(t, reloaded)
+	assert.Equal(t, common.TopUpStatusSuccess, reloaded.Status)
+	assert.Equal(t, "4210001234202412091234567890", reloaded.GatewayTradeNo)
+	var quota int
+	require.NoError(t, db.Model(&model.User{}).Where("id = ?", user.Id).Select("quota").Scan(&quota).Error)
+	assert.Equal(t, 2*500000, quota)
+
+	// A replayed callback is acknowledged but must not credit the user twice.
+	replay := newWxpayDirectNotificationForTest(t, platformKey, serial, paymentSetting.WxpayDirectApiV3Key, transaction, "0123456789ab")
+	replayRecorder := httptest.NewRecorder()
+	require.NotPanics(t, func() { router.ServeHTTP(replayRecorder, replay) })
+	assert.Equal(t, "success", replayRecorder.Body.String())
+	var quotaAfterReplay int
+	require.NoError(t, db.Model(&model.User{}).Where("id = ?", user.Id).Select("quota").Scan(&quotaAfterReplay).Error)
+	assert.Equal(t, 2*500000, quotaAfterReplay)
+}
+
+func TestDirectPayHandlersRejectDisabledChannel(t *testing.T) {
+	paymentSetting := setupDirectChannelForTest(t)
+	paymentSetting.AlipayDirectEnabled = false
+	paymentSetting.WxpayDirectEnabled = false
+	router := gin.New()
+	router.POST("/alipay/pay", RequestAlipayDirectPay)
+	router.POST("/wxpay/pay", RequestWxpayDirectPay)
+	for _, path := range []string{"/alipay/pay", "/wxpay/pay"} {
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"amount":10}`))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		require.NotPanics(t, func() { router.ServeHTTP(recorder, request) })
+		assert.Equal(t, http.StatusOK, recorder.Code)
+		assert.Contains(t, recorder.Body.String(), "Payment method does not exist")
+	}
+
+	// Enabled channels still stay hidden until the credential set is complete.
+	paymentSetting.AlipayDirectEnabled = true
+	paymentSetting.AlipayDirectAppId = ""
+	request := httptest.NewRequest(http.MethodPost, "/alipay/pay", strings.NewReader(`{"amount":10}`))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	require.NotPanics(t, func() { router.ServeHTTP(recorder, request) })
+	assert.Contains(t, recorder.Body.String(), "Payment method does not exist")
 }

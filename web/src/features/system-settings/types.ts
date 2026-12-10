@@ -318,6 +318,20 @@ export type BillingSettings = {
   'payment_setting.epay_sign_type': string
   'payment_setting.epay_merchant_private_key': string
   'payment_setting.epay_platform_public_key': string
+  'payment_setting.alipay_direct_enabled': boolean
+  'payment_setting.alipay_direct_app_id': string
+  'payment_setting.alipay_direct_private_key': string
+  'payment_setting.alipay_direct_alipay_public_key': string
+  'payment_setting.alipay_direct_min_topup': number
+  'payment_setting.wxpay_direct_enabled': boolean
+  'payment_setting.wxpay_direct_app_id': string
+  'payment_setting.wxpay_direct_mch_id': string
+  'payment_setting.wxpay_direct_api_v3_key': string
+  'payment_setting.wxpay_direct_cert_serial': string
+  'payment_setting.wxpay_direct_private_key': string
+  'payment_setting.wxpay_direct_public_key': string
+  'payment_setting.wxpay_direct_public_key_id': string
+  'payment_setting.wxpay_direct_min_topup': number
   'payment_setting.compliance_confirmed': boolean
   'payment_setting.compliance_terms_version': string
   'payment_setting.compliance_confirmed_at': number

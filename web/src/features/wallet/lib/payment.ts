@@ -111,8 +111,31 @@ export function isWaffoPancakePayment(paymentType: string): boolean {
   return paymentType === PAYMENT_TYPES.WAFFO_PANCAKE
 }
 
+/**
+ * Check if payment method is native Alipay direct-pay (in-site QR code)
+ */
+export function isAlipayDirectPayment(paymentType: string): boolean {
+  return paymentType === PAYMENT_TYPES.ALIPAY_DIRECT
+}
+
+/**
+ * Check if payment method is native WeChat Pay direct (in-site QR code)
+ */
+export function isWxpayDirectPayment(paymentType: string): boolean {
+  return paymentType === PAYMENT_TYPES.WXPAY_DIRECT
+}
+
+/**
+ * Check if payment method opens an in-site QR code dialog instead of
+ * redirecting the user to an external payment page
+ */
+export function isDirectQrPayment(paymentType: string): boolean {
+  return isAlipayDirectPayment(paymentType) || isWxpayDirectPayment(paymentType)
+}
+
 export interface PaymentProcessors {
   regular: (topupAmount: number, paymentType: string) => Promise<boolean>
+  direct: (topupAmount: number, paymentType: string) => Promise<boolean>
   waffo: (topupAmount: number, payMethodIndex: number) => Promise<boolean>
   waffoPancake: (topupAmount: number) => Promise<boolean>
 }
@@ -132,6 +155,10 @@ export async function dispatchSelectedPayment(
 
   if (isWaffoPancakePayment(paymentMethod.type)) {
     return processors.waffoPancake(topupAmount)
+  }
+
+  if (isDirectQrPayment(paymentMethod.type)) {
+    return processors.direct(topupAmount, paymentMethod.type)
   }
 
   return processors.regular(topupAmount, paymentMethod.type)
@@ -162,6 +189,14 @@ export function getDefaultPaymentType(topupInfo: TopupInfo | null): string {
     return PAYMENT_TYPES.WAFFO_PANCAKE
   }
 
+  if (topupInfo.enable_alipay_direct_topup) {
+    return PAYMENT_TYPES.ALIPAY_DIRECT
+  }
+
+  if (topupInfo.enable_wxpay_direct_topup) {
+    return PAYMENT_TYPES.WXPAY_DIRECT
+  }
+
   return DEFAULT_PAYMENT_TYPE
 }
 
@@ -187,6 +222,14 @@ export function getMinTopupAmount(topupInfo: TopupInfo | null): number {
 
   if (topupInfo.enable_waffo_pancake_topup) {
     return topupInfo.waffo_pancake_min_topup || DEFAULT_MIN_TOPUP
+  }
+
+  if (topupInfo.enable_alipay_direct_topup) {
+    return topupInfo.alipay_direct_min_topup || DEFAULT_MIN_TOPUP
+  }
+
+  if (topupInfo.enable_wxpay_direct_topup) {
+    return topupInfo.wxpay_direct_min_topup || DEFAULT_MIN_TOPUP
   }
 
   return DEFAULT_MIN_TOPUP

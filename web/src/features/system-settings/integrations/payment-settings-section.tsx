@@ -190,6 +190,20 @@ const paymentSchema = z.object({
   WaffoPancakeMerchantID: z.string(),
   WaffoPancakePrivateKey: z.string(),
   WaffoPancakeReturnURL: z.string(),
+  AlipayDirectEnabled: z.boolean(),
+  AlipayDirectAppId: z.string(),
+  AlipayDirectPrivateKey: z.string(),
+  AlipayDirectAlipayPublicKey: z.string(),
+  AlipayDirectMinTopUp: z.coerce.number().min(0),
+  WxpayDirectEnabled: z.boolean(),
+  WxpayDirectAppId: z.string(),
+  WxpayDirectMchId: z.string(),
+  WxpayDirectApiV3Key: z.string(),
+  WxpayDirectCertSerial: z.string(),
+  WxpayDirectPrivateKey: z.string(),
+  WxpayDirectPublicKey: z.string(),
+  WxpayDirectPublicKeyId: z.string(),
+  WxpayDirectMinTopUp: z.coerce.number().min(0),
 })
 
 type PaymentFormValues = z.infer<typeof paymentSchema>
@@ -474,6 +488,20 @@ export function PaymentSettingsSection({
       WaffoPancakeReturnURL: removeTrailingSlash(
         values.WaffoPancakeReturnURL.trim()
       ),
+      AlipayDirectEnabled: values.AlipayDirectEnabled,
+      AlipayDirectAppId: values.AlipayDirectAppId.trim(),
+      AlipayDirectPrivateKey: values.AlipayDirectPrivateKey.trim(),
+      AlipayDirectAlipayPublicKey: values.AlipayDirectAlipayPublicKey.trim(),
+      AlipayDirectMinTopUp: values.AlipayDirectMinTopUp,
+      WxpayDirectEnabled: values.WxpayDirectEnabled,
+      WxpayDirectAppId: values.WxpayDirectAppId.trim(),
+      WxpayDirectMchId: values.WxpayDirectMchId.trim(),
+      WxpayDirectApiV3Key: values.WxpayDirectApiV3Key.trim(),
+      WxpayDirectCertSerial: values.WxpayDirectCertSerial.trim(),
+      WxpayDirectPrivateKey: values.WxpayDirectPrivateKey.trim(),
+      WxpayDirectPublicKey: values.WxpayDirectPublicKey.trim(),
+      WxpayDirectPublicKeyId: values.WxpayDirectPublicKeyId.trim(),
+      WxpayDirectMinTopUp: values.WxpayDirectMinTopUp,
     }
 
     const initial = {
@@ -524,6 +552,21 @@ export function PaymentSettingsSection({
       WaffoPancakeReturnURL: removeTrailingSlash(
         initialRef.current.WaffoPancakeReturnURL.trim()
       ),
+      AlipayDirectEnabled: initialRef.current.AlipayDirectEnabled,
+      AlipayDirectAppId: initialRef.current.AlipayDirectAppId.trim(),
+      AlipayDirectPrivateKey: initialRef.current.AlipayDirectPrivateKey.trim(),
+      AlipayDirectAlipayPublicKey:
+        initialRef.current.AlipayDirectAlipayPublicKey.trim(),
+      AlipayDirectMinTopUp: initialRef.current.AlipayDirectMinTopUp,
+      WxpayDirectEnabled: initialRef.current.WxpayDirectEnabled,
+      WxpayDirectAppId: initialRef.current.WxpayDirectAppId.trim(),
+      WxpayDirectMchId: initialRef.current.WxpayDirectMchId.trim(),
+      WxpayDirectApiV3Key: initialRef.current.WxpayDirectApiV3Key.trim(),
+      WxpayDirectCertSerial: initialRef.current.WxpayDirectCertSerial.trim(),
+      WxpayDirectPrivateKey: initialRef.current.WxpayDirectPrivateKey.trim(),
+      WxpayDirectPublicKey: initialRef.current.WxpayDirectPublicKey.trim(),
+      WxpayDirectPublicKeyId: initialRef.current.WxpayDirectPublicKeyId.trim(),
+      WxpayDirectMinTopUp: initialRef.current.WxpayDirectMinTopUp,
     }
 
     const updates: Array<{ key: string; value: string | number | boolean }> = []
@@ -746,6 +789,118 @@ export function PaymentSettingsSection({
       updates.push({ key: 'WaffoPayMethods', value: sanitized.WaffoPayMethods })
     }
 
+    // Direct channels: credentials go before the enable flag so the server
+    // validator sees a complete configuration when enabling in one save.
+    if (sanitized.AlipayDirectAppId !== initial.AlipayDirectAppId) {
+      updates.push({
+        key: 'payment_setting.alipay_direct_app_id',
+        value: sanitized.AlipayDirectAppId,
+      })
+    }
+
+    if (
+      sanitized.AlipayDirectPrivateKey &&
+      sanitized.AlipayDirectPrivateKey !== initial.AlipayDirectPrivateKey
+    ) {
+      updates.push({
+        key: 'payment_setting.alipay_direct_private_key',
+        value: sanitized.AlipayDirectPrivateKey,
+      })
+    }
+
+    if (
+      sanitized.AlipayDirectAlipayPublicKey !==
+      initial.AlipayDirectAlipayPublicKey
+    ) {
+      updates.push({
+        key: 'payment_setting.alipay_direct_alipay_public_key',
+        value: sanitized.AlipayDirectAlipayPublicKey,
+      })
+    }
+
+    if (sanitized.AlipayDirectMinTopUp !== initial.AlipayDirectMinTopUp) {
+      updates.push({
+        key: 'payment_setting.alipay_direct_min_topup',
+        value: sanitized.AlipayDirectMinTopUp,
+      })
+    }
+
+    if (sanitized.AlipayDirectEnabled !== initial.AlipayDirectEnabled) {
+      updates.push({
+        key: 'payment_setting.alipay_direct_enabled',
+        value: sanitized.AlipayDirectEnabled,
+      })
+    }
+
+    if (sanitized.WxpayDirectAppId !== initial.WxpayDirectAppId) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_app_id',
+        value: sanitized.WxpayDirectAppId,
+      })
+    }
+
+    if (sanitized.WxpayDirectMchId !== initial.WxpayDirectMchId) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_mch_id',
+        value: sanitized.WxpayDirectMchId,
+      })
+    }
+
+    if (
+      sanitized.WxpayDirectApiV3Key &&
+      sanitized.WxpayDirectApiV3Key !== initial.WxpayDirectApiV3Key
+    ) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_api_v3_key',
+        value: sanitized.WxpayDirectApiV3Key,
+      })
+    }
+
+    if (sanitized.WxpayDirectCertSerial !== initial.WxpayDirectCertSerial) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_cert_serial',
+        value: sanitized.WxpayDirectCertSerial,
+      })
+    }
+
+    if (
+      sanitized.WxpayDirectPrivateKey &&
+      sanitized.WxpayDirectPrivateKey !== initial.WxpayDirectPrivateKey
+    ) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_private_key',
+        value: sanitized.WxpayDirectPrivateKey,
+      })
+    }
+
+    if (sanitized.WxpayDirectPublicKey !== initial.WxpayDirectPublicKey) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_public_key',
+        value: sanitized.WxpayDirectPublicKey,
+      })
+    }
+
+    if (sanitized.WxpayDirectPublicKeyId !== initial.WxpayDirectPublicKeyId) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_public_key_id',
+        value: sanitized.WxpayDirectPublicKeyId,
+      })
+    }
+
+    if (sanitized.WxpayDirectMinTopUp !== initial.WxpayDirectMinTopUp) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_min_topup',
+        value: sanitized.WxpayDirectMinTopUp,
+      })
+    }
+
+    if (sanitized.WxpayDirectEnabled !== initial.WxpayDirectEnabled) {
+      updates.push({
+        key: 'payment_setting.wxpay_direct_enabled',
+        value: sanitized.WxpayDirectEnabled,
+      })
+    }
+
     const hasWaffoPancakeChanges =
       sanitized.WaffoPancakeMerchantID !== initial.WaffoPancakeMerchantID ||
       sanitized.WaffoPancakePrivateKey.length > 0 ||
@@ -925,11 +1080,17 @@ export function PaymentSettingsSection({
           />
           <Tabs defaultValue='general' className='min-w-0'>
             <div className='overflow-x-auto pb-1'>
-              <TabsList className='grid min-w-[44rem] grid-cols-6'>
+              <TabsList className='grid min-w-[56rem] grid-cols-8'>
                 <TabsTrigger value='general'>{t('General')}</TabsTrigger>
                 <TabsTrigger value='epay'>Epay</TabsTrigger>
                 <TabsTrigger value='stripe'>{t('Stripe')}</TabsTrigger>
                 <TabsTrigger value='creem'>Creem</TabsTrigger>
+                <TabsTrigger value='alipay-direct'>
+                  {t('Alipay Direct')}
+                </TabsTrigger>
+                <TabsTrigger value='wxpay-direct'>
+                  {t('WeChat Pay Direct')}
+                </TabsTrigger>
                 <TabsTrigger value='waffo-pancake'>Waffo Pancake</TabsTrigger>
                 <TabsTrigger value='waffo'>Waffo</TabsTrigger>
               </TabsList>
@@ -1736,6 +1897,386 @@ export function PaymentSettingsSection({
                     </FormItem>
                   )}
                 />
+              </div>
+            </TabsContent>
+
+            <TabsContent
+              value='alipay-direct'
+              className={paymentTabContentClassName}
+            >
+              <div className='space-y-4'>
+                <div>
+                  <h3 className='text-lg font-medium'>{t('Alipay Direct')}</h3>
+                  <p className='text-muted-foreground text-sm'>
+                    {t(
+                      'Native Alipay face-to-face payment with in-site QR code'
+                    )}
+                  </p>
+                </div>
+
+                <div className='rounded-md bg-blue-50 p-4 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100'>
+                  <p className='mb-2 font-medium'>
+                    {t('Webhook Configuration:')}
+                  </p>
+                  <ul className='list-inside list-disc space-y-1'>
+                    <li>
+                      {t('Webhook URL:')}{' '}
+                      <code className='rounded bg-blue-100 px-1 py-0.5 text-xs dark:bg-blue-900'>
+                        {'<ServerAddress>/api/alipay_direct/webhook'}
+                      </code>
+                    </li>
+                  </ul>
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name='AlipayDirectEnabled'
+                  render={({ field }) => (
+                    <SettingsSwitchItem>
+                      <SettingsSwitchContent>
+                        <FormLabel>{t('Enable Alipay Direct')}</FormLabel>
+                        <FormDescription>
+                          {t(
+                            'Show the Alipay face-to-face QR payment method in the wallet'
+                          )}
+                        </FormDescription>
+                      </SettingsSwitchContent>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                    </SettingsSwitchItem>
+                  )}
+                />
+
+                <div className='grid gap-6 md:grid-cols-2'>
+                  <FormField
+                    control={form.control}
+                    name='AlipayDirectAppId'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('App ID')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder='2021000000000000'
+                            autoComplete='off'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='AlipayDirectMinTopUp'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Minimum top-up (CNY)')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            step='0.01'
+                            min={0}
+                            {...safeNumberFieldProps(field)}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Minimum recharge amount per order')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className='grid gap-6 md:grid-cols-2 md:items-start'>
+                  <FormField
+                    control={form.control}
+                    name='AlipayDirectPrivateKey'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Merchant private key')}</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={4}
+                            placeholder='MIIEvQIBADANBgkqhkiG9w0BAQEFAASC...'
+                            autoComplete='off'
+                            spellCheck={false}
+                            className='font-mono text-xs break-all'
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Leave blank to keep the existing key')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='AlipayDirectAlipayPublicKey'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Alipay public key')}</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={4}
+                            placeholder='MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...'
+                            autoComplete='off'
+                            spellCheck={false}
+                            className='font-mono text-xs break-all'
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent
+              value='wxpay-direct'
+              className={paymentTabContentClassName}
+            >
+              <div className='space-y-4'>
+                <div>
+                  <h3 className='text-lg font-medium'>
+                    {t('WeChat Pay Direct')}
+                  </h3>
+                  <p className='text-muted-foreground text-sm'>
+                    {t(
+                      'Native WeChat Pay payment with in-site QR code'
+                    )}
+                  </p>
+                </div>
+
+                <div className='rounded-md bg-blue-50 p-4 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100'>
+                  <p className='mb-2 font-medium'>
+                    {t('Webhook Configuration:')}
+                  </p>
+                  <ul className='list-inside list-disc space-y-1'>
+                    <li>
+                      {t('Webhook URL:')}{' '}
+                      <code className='rounded bg-blue-100 px-1 py-0.5 text-xs dark:bg-blue-900'>
+                        {'<ServerAddress>/api/wxpay_direct/webhook'}
+                      </code>
+                    </li>
+                  </ul>
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name='WxpayDirectEnabled'
+                  render={({ field }) => (
+                    <SettingsSwitchItem>
+                      <SettingsSwitchContent>
+                        <FormLabel>{t('Enable WeChat Pay Direct')}</FormLabel>
+                        <FormDescription>
+                          {t(
+                            'Show the WeChat Pay native QR payment method in the wallet'
+                          )}
+                        </FormDescription>
+                      </SettingsSwitchContent>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                    </SettingsSwitchItem>
+                  )}
+                />
+
+                <div className='grid gap-6 md:grid-cols-2'>
+                  <FormField
+                    control={form.control}
+                    name='WxpayDirectAppId'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('App ID')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder='wx0000000000000000'
+                            autoComplete='off'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='WxpayDirectMchId'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Merchant ID')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder='1900000000'
+                            autoComplete='off'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='WxpayDirectApiV3Key'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('API v3 key')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='password'
+                            placeholder={t('Enter new key to update')}
+                            autoComplete='new-password'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Leave blank to keep the existing key')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='WxpayDirectCertSerial'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Certificate serial number')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder='5157F09EFDC096DE15EBE81A47057A72...'
+                            autoComplete='off'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='WxpayDirectPublicKeyId'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Public key ID')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder='PUB_KEY_ID_0114000000000000000000000000'
+                            autoComplete='off'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='WxpayDirectMinTopUp'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Minimum top-up (CNY)')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            step='0.01'
+                            min={0}
+                            {...safeNumberFieldProps(field)}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Minimum recharge amount per order')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className='grid gap-6 md:grid-cols-2 md:items-start'>
+                  <FormField
+                    control={form.control}
+                    name='WxpayDirectPrivateKey'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Merchant private key')}</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={4}
+                            placeholder='MIIEvQIBADANBgkqhkiG9w0BAQEFAASC...'
+                            autoComplete='off'
+                            spellCheck={false}
+                            className='font-mono text-xs break-all'
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Leave blank to keep the existing key')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='WxpayDirectPublicKey'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Merchant public key')}</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={4}
+                            placeholder='MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...'
+                            autoComplete='off'
+                            spellCheck={false}
+                            className='font-mono text-xs break-all'
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
               </div>
             </TabsContent>
 

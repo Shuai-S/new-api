@@ -53,6 +53,20 @@ const defaults: PaymentValues = {
   CreemWebhookSecret: '',
   CreemTestMode: false,
   CreemProducts: '[]',
+  AlipayDirectEnabled: false,
+  AlipayDirectAppId: '',
+  AlipayDirectPrivateKey: '',
+  AlipayDirectAlipayPublicKey: '',
+  AlipayDirectMinTopUp: 0,
+  WxpayDirectEnabled: false,
+  WxpayDirectAppId: '',
+  WxpayDirectMchId: '',
+  WxpayDirectApiV3Key: '',
+  WxpayDirectCertSerial: '',
+  WxpayDirectPrivateKey: '',
+  WxpayDirectPublicKey: '',
+  WxpayDirectPublicKeyId: '',
+  WxpayDirectMinTopUp: 0,
 }
 
 function PaymentFixture(props: { values: PaymentValues }) {

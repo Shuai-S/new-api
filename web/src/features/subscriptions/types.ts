@@ -98,6 +98,10 @@ export interface SubscriptionPayResponse {
   success: boolean
   message?: string
   data?: {
+    // Alipay direct / WeChat direct in-site QR code payload.
+    qrcode?: string
+    trade_no?: string
+    money?: string
     // Stripe-style hosted checkout link.
     pay_link?: string
     // Waffo Pancake / Creem hosted checkout URL.

@@ -262,6 +262,20 @@ func GetSubscriptionOrderByTradeNo(tradeNo string) *SubscriptionOrder {
 	return &order
 }
 
+// GetSubscriptionOrderStatusByTradeNoAndUser returns the caller's own
+// subscription order so the direct-pay status endpoint can report pending
+// subscription purchases scoped to their owner.
+func GetSubscriptionOrderStatusByTradeNoAndUser(tradeNo string, userId int) (*SubscriptionOrder, error) {
+	if tradeNo == "" {
+		return nil, ErrSubscriptionOrderNotFound
+	}
+	var order SubscriptionOrder
+	if err := DB.Where("trade_no = ? AND user_id = ?", tradeNo, userId).First(&order).Error; err != nil {
+		return nil, ErrSubscriptionOrderNotFound
+	}
+	return &order, nil
+}
+
 // User subscription instance
 type UserSubscription struct {
 	Id     int `json:"id"`

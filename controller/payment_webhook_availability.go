@@ -113,3 +113,45 @@ func isEpayWebhookConfigured() bool {
 func isEpayWebhookEnabled() bool {
 	return isEpayTopUpEnabled()
 }
+
+func isAlipayDirectTopUpEnabled() bool {
+	if !isPaymentComplianceConfirmed() {
+		return false
+	}
+	payment := operation_setting.GetPaymentSetting()
+	return payment.AlipayDirectEnabled &&
+		strings.TrimSpace(payment.AlipayDirectAppId) != "" &&
+		strings.TrimSpace(payment.AlipayDirectPrivateKey) != "" &&
+		strings.TrimSpace(payment.AlipayDirectAlipayPublicKey) != ""
+}
+
+func isAlipayDirectWebhookConfigured() bool {
+	return isAlipayDirectTopUpEnabled()
+}
+
+func isAlipayDirectWebhookEnabled() bool {
+	return isAlipayDirectTopUpEnabled()
+}
+
+func isWxpayDirectTopUpEnabled() bool {
+	if !isPaymentComplianceConfirmed() {
+		return false
+	}
+	payment := operation_setting.GetPaymentSetting()
+	return payment.WxpayDirectEnabled &&
+		strings.TrimSpace(payment.WxpayDirectAppId) != "" &&
+		strings.TrimSpace(payment.WxpayDirectMchId) != "" &&
+		strings.TrimSpace(payment.WxpayDirectApiV3Key) != "" &&
+		strings.TrimSpace(payment.WxpayDirectCertSerial) != "" &&
+		strings.TrimSpace(payment.WxpayDirectPrivateKey) != "" &&
+		strings.TrimSpace(payment.WxpayDirectPublicKey) != "" &&
+		strings.TrimSpace(payment.WxpayDirectPublicKeyId) != ""
+}
+
+func isWxpayDirectWebhookConfigured() bool {
+	return isWxpayDirectTopUpEnabled()
+}
+
+func isWxpayDirectWebhookEnabled() bool {
+	return isWxpayDirectTopUpEnabled()
+}

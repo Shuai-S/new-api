@@ -27,6 +27,7 @@ import { getSelf } from '@/lib/api'
 import { AffiliateRewardsCard } from './components/affiliate-rewards-card'
 import { BillingHistoryDialog } from './components/dialogs/billing-history-dialog'
 import { CreemConfirmDialog } from './components/dialogs/creem-confirm-dialog'
+import { DirectPaymentDialog } from './components/dialogs/direct-payment-dialog'
 import { PaymentConfirmDialog } from './components/dialogs/payment-confirm-dialog'
 import { TransferDialog } from './components/dialogs/transfer-dialog'
 import { RechargeFormCard } from './components/recharge-form-card'
@@ -36,6 +37,7 @@ import { DEFAULT_DISCOUNT_RATE, PAYMENT_TYPES } from './constants'
 import {
   useTopupInfo,
   usePayment,
+  useDirectPayment,
   useAffiliate,
   useRedemption,
   useCreemPayment,
@@ -108,6 +110,12 @@ export function Wallet(props: WalletProps) {
   const { processing: waffoProcessing, processWaffoPayment } = useWaffoPayment()
   const { processing: pancakeProcessing, processWaffoPancakePayment } =
     useWaffoPancakePayment()
+  const {
+    processing: directProcessing,
+    dialog: directPaymentDialog,
+    processDirectPayment,
+    closeDirectPaymentDialog,
+  } = useDirectPayment()
 
   // Fetch and refresh user data
   const fetchUser = useCallback(async () => {
@@ -200,6 +208,8 @@ export function Wallet(props: WalletProps) {
       selectedWaffoMethodIndex,
       {
         regular: processPayment,
+        direct: (amount, paymentType) =>
+          processDirectPayment(amount, paymentType, { onPaid: fetchUser }),
         waffo: processWaffoPayment,
         waffoPancake: processWaffoPancakePayment,
       }
@@ -360,7 +370,9 @@ export function Wallet(props: WalletProps) {
         paymentAmount={paymentAmount}
         paymentMethod={selectedPaymentMethod}
         calculating={calculating}
-        processing={processing || waffoProcessing || pancakeProcessing}
+        processing={
+          processing || waffoProcessing || pancakeProcessing || directProcessing
+        }
         discountRate={getDiscountRate()}
         usdExchangeRate={effectiveUsdExchangeRate}
       />
@@ -384,6 +396,18 @@ export function Wallet(props: WalletProps) {
         onConfirm={handleCreemConfirm}
         product={selectedCreemProduct}
         processing={creemProcessing}
+      />
+
+      <DirectPaymentDialog
+        open={directPaymentDialog.open}
+        paymentType={directPaymentDialog.paymentType}
+        qrcode={directPaymentDialog.qrcode}
+        money={directPaymentDialog.money}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeDirectPaymentDialog()
+          }
+        }}
       />
     </>
   )

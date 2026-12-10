@@ -158,6 +158,33 @@ const BILLING_SECTIONS = [
           CreemWebhookSecret: settings.CreemWebhookSecret,
           CreemTestMode: settings.CreemTestMode,
           CreemProducts: settings.CreemProducts,
+          AlipayDirectEnabled:
+            settings['payment_setting.alipay_direct_enabled'] ?? false,
+          AlipayDirectAppId:
+            settings['payment_setting.alipay_direct_app_id'] ?? '',
+          AlipayDirectPrivateKey:
+            settings['payment_setting.alipay_direct_private_key'] ?? '',
+          AlipayDirectAlipayPublicKey:
+            settings['payment_setting.alipay_direct_alipay_public_key'] ?? '',
+          AlipayDirectMinTopUp:
+            settings['payment_setting.alipay_direct_min_topup'] ?? 0,
+          WxpayDirectEnabled:
+            settings['payment_setting.wxpay_direct_enabled'] ?? false,
+          WxpayDirectAppId:
+            settings['payment_setting.wxpay_direct_app_id'] ?? '',
+          WxpayDirectMchId: settings['payment_setting.wxpay_direct_mch_id'] ?? '',
+          WxpayDirectApiV3Key:
+            settings['payment_setting.wxpay_direct_api_v3_key'] ?? '',
+          WxpayDirectCertSerial:
+            settings['payment_setting.wxpay_direct_cert_serial'] ?? '',
+          WxpayDirectPrivateKey:
+            settings['payment_setting.wxpay_direct_private_key'] ?? '',
+          WxpayDirectPublicKey:
+            settings['payment_setting.wxpay_direct_public_key'] ?? '',
+          WxpayDirectPublicKeyId:
+            settings['payment_setting.wxpay_direct_public_key_id'] ?? '',
+          WxpayDirectMinTopUp:
+            settings['payment_setting.wxpay_direct_min_topup'] ?? 0,
         }}
         waffoDefaultValues={{
           WaffoEnabled: settings.WaffoEnabled ?? false,

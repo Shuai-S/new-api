@@ -112,6 +112,20 @@ export function getPaymentIcon(
           style={{ color: PAYMENT_ICON_COLORS[PAYMENT_TYPES.WECHAT] }}
         />
       )
+    case PAYMENT_TYPES.ALIPAY_DIRECT:
+      return (
+        <IconAlipay
+          className={className}
+          style={{ color: PAYMENT_ICON_COLORS[PAYMENT_TYPES.ALIPAY_DIRECT] }}
+        />
+      )
+    case PAYMENT_TYPES.WXPAY_DIRECT:
+      return (
+        <IconWeChat
+          className={className}
+          style={{ color: PAYMENT_ICON_COLORS[PAYMENT_TYPES.WXPAY_DIRECT] }}
+        />
+      )
     case PAYMENT_TYPES.STRIPE:
       return (
         <IconStripe

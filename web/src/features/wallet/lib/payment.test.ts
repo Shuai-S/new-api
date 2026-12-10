@@ -56,6 +56,10 @@ describe('payment dispatch', () => {
           calls.push('pancake')
           return false
         },
+        direct: async () => {
+          calls.push('direct')
+          return false
+        },
       }
     )
 
@@ -76,6 +80,7 @@ describe('payment dispatch', () => {
           return true
         },
         waffoPancake: async () => false,
+        direct: async () => false,
       }
     )
 

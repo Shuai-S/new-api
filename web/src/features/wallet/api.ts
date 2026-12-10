@@ -39,6 +39,8 @@ import type {
   WaffoPaymentResponse,
   WaffoPancakePaymentRequest,
   WaffoPancakePaymentResponse,
+  DirectPaymentResponse,
+  DirectTopUpStatusResponse,
 } from './types'
 
 // ============================================================================
@@ -178,6 +180,46 @@ export async function requestWaffoPancakePayment(
   const res = await api.post('/api/user/waffo-pancake/pay', request, {
     skipBusinessError: true,
   } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Request native Alipay direct payment (returns in-site QR code)
+ */
+export async function requestAlipayDirectPayment(
+  request: AmountRequest
+): Promise<DirectPaymentResponse> {
+  const res = await api.post('/api/user/alipay_direct/pay', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Request native WeChat Pay direct payment (returns in-site QR code)
+ */
+export async function requestWxpayDirectPayment(
+  request: AmountRequest
+): Promise<DirectPaymentResponse> {
+  const res = await api.post('/api/user/wxpay_direct/pay', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Get topup order status for direct payment polling
+ */
+export async function getDirectTopUpStatus(
+  tradeNo: string
+): Promise<DirectTopUpStatusResponse> {
+  const params = new URLSearchParams({ trade_no: tradeNo })
+  const res = await api.get(
+    `/api/user/topup/direct/status?${params.toString()}`,
+    {
+      skipBusinessError: true,
+    } as Record<string, unknown>
+  )
   return res.data
 }
 

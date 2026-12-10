@@ -59,6 +59,20 @@ export type WaffoPancakePaymentResponse = ApiResponse<
     }
   | string
 >
+export type DirectPaymentResponse = ApiResponse<{
+  /** QR code content (Alipay f2f code or WeChat native code_url) */
+  qrcode: string
+  /** Backend topup trade number used for status polling */
+  trade_no: string
+  /** Amount the user must pay */
+  money: number
+}>
+export type DirectTopUpStatusResponse = ApiResponse<{
+  trade_no: string
+  status: string
+  paid: boolean
+  money: number
+}>
 
 /**
  * Creem product configuration
@@ -150,6 +164,14 @@ export interface TopupInfo {
   enable_waffo_pancake_topup?: boolean
   /** Minimum topup amount for Waffo Pancake */
   waffo_pancake_min_topup?: number
+  /** Whether native Alipay direct-pay topup is enabled */
+  enable_alipay_direct_topup?: boolean
+  /** Minimum topup amount for native Alipay direct-pay */
+  alipay_direct_min_topup?: number
+  /** Whether native WeChat Pay direct topup is enabled */
+  enable_wxpay_direct_topup?: boolean
+  /** Minimum topup amount for native WeChat Pay direct */
+  wxpay_direct_min_topup?: number
   /** Whether redemption code usage is enabled */
   enable_redemption?: boolean
   /** Whether compliance confirmation has been completed */

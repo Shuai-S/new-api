@@ -98,12 +98,50 @@ func GetTopUpInfo(c *gin.Context) {
 		}
 	}
 
+	// 原生支付宝/微信直连支付方式（启用后追加到支付方式列表）
+	if isAlipayDirectTopUpEnabled() {
+		hasAlipayDirect := false
+		for _, method := range payMethods {
+			if method["type"] == model.PaymentMethodAlipayDirect {
+				hasAlipayDirect = true
+				break
+			}
+		}
+		if !hasAlipayDirect {
+			payMethods = append(payMethods, map[string]string{
+				"name":      "Alipay",
+				"type":      model.PaymentMethodAlipayDirect,
+				"color":     "#1677FF",
+				"min_topup": strconv.Itoa(operation_setting.GetPaymentSetting().AlipayDirectMinTopUp),
+			})
+		}
+	}
+	if isWxpayDirectTopUpEnabled() {
+		hasWxpayDirect := false
+		for _, method := range payMethods {
+			if method["type"] == model.PaymentMethodWxpayDirect {
+				hasWxpayDirect = true
+				break
+			}
+		}
+		if !hasWxpayDirect {
+			payMethods = append(payMethods, map[string]string{
+				"name":      "WeChat Pay",
+				"type":      model.PaymentMethodWxpayDirect,
+				"color":     "#07C160",
+				"min_topup": strconv.Itoa(operation_setting.GetPaymentSetting().WxpayDirectMinTopUp),
+			})
+		}
+	}
+
 	data := gin.H{
 		"enable_online_topup":              isEpayTopUpEnabled(),
 		"enable_stripe_topup":              isStripeTopUpEnabled(),
 		"enable_creem_topup":               isCreemTopUpEnabled(),
 		"enable_waffo_topup":               enableWaffo,
 		"enable_waffo_pancake_topup":       enableWaffoPancake,
+		"enable_alipay_direct_topup":       isAlipayDirectTopUpEnabled(),
+		"enable_wxpay_direct_topup":        isWxpayDirectTopUpEnabled(),
 		"enable_redemption":                complianceConfirmed,
 		"payment_compliance_confirmed":     complianceConfirmed,
 		"payment_compliance_terms_version": operation_setting.CurrentComplianceTermsVersion,
@@ -119,6 +157,8 @@ func GetTopUpInfo(c *gin.Context) {
 		"stripe_min_topup":        setting.StripeMinTopUp,
 		"waffo_min_topup":         setting.WaffoMinTopUp,
 		"waffo_pancake_min_topup": setting.WaffoPancakeMinTopUp,
+		"alipay_direct_min_topup": operation_setting.GetPaymentSetting().AlipayDirectMinTopUp,
+		"wxpay_direct_min_topup":  operation_setting.GetPaymentSetting().WxpayDirectMinTopUp,
 		"amount_options":          operation_setting.GetPaymentSetting().AmountOptions,
 		"discount":                operation_setting.GetPaymentSetting().AmountDiscount,
 		"topup_link":              common.TopUpLink,
