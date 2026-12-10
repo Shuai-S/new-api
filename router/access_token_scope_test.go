@@ -67,6 +67,10 @@ var accessTokenExemptRoutes = []string{
 	"POST /api/user/epay/notify",
 	"GET /api/subscription/epay/notify",
 	"POST /api/subscription/epay/notify",
+	"POST /api/alipay_direct/webhook",
+	"POST /api/wxpay_direct/webhook",
+	"POST /api/subscription/alipay_direct/webhook",
+	"POST /api/subscription/wxpay_direct/webhook",
 	"GET /api/subscription/epay/return",
 	"POST /api/subscription/epay/return",
 
